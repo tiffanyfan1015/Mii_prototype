@@ -5,6 +5,8 @@ node_modules/
 .pnpm-state/
 .next/
 out/
+.wrangler/
+.dev.vars*
 *.tsbuildinfo
 .env*
 !.env.example

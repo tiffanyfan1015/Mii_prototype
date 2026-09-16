@@ -1,10 +1,23 @@
-# 部署到 Cloudflare Pages
+# Cloudflare 部署
 
-這個專案使用 Next.js 靜態輸出。`pnpm build` 會產生 `out/`，其中包含 `/`（Mii）與 `/socrates` 兩個頁面。現階段不需要 Workers 或伺服器；角色儲存、拍照與分享圖都在使用者的瀏覽器內執行。
+目前專案以 Next.js 靜態輸出產生 `out/`。Cloudflare 的 GitHub 連接畫面若要求 **Build command** 和 **Deploy command**，可使用 **Workers Static Assets**，不需改用動態 Next.js 伺服器。
 
-## 部署前檢查
+## Workers + GitHub（目前使用的流程）
 
-在專案目錄執行：
+將這次修改的 `package.json`、`pnpm-lock.yaml`、`pnpm-workspace.yaml`、`wrangler.jsonc`、`next.config.ts` 等檔案推送到 GitHub 後，在 Cloudflare 的 Workers Builds 設定：
+
+| 欄位 | 值 |
+| --- | --- |
+| Build command | `pnpm run build` |
+| Deploy command | `npx wrangler deploy` |
+| Root directory | 專案根目錄 |
+| Build variable `PNPM_VERSION` | `11.6.0` |
+
+`wrangler.jsonc` 已指定 `./out` 為靜態資產資料夾，所以 **Deploy command 不必再加 `--assets ./out`**。Wrangler 版本固定在專案依賴中。Cloudflare Workers Builds 會執行建置、部署並連接 GitHub 的正式分支；不是在本機執行部署指令。
+
+`wrangler.jsonc` 暫用 `mii-prototype` 為 Worker 名稱。若 Cloudflare 後台建立的 Worker 名稱不同，請把檔案中的 `name` 改成後台的名稱並推送；Cloudflare 的自動建置也可能透過 `WRANGLER_CI_OVERRIDE_NAME` 自動對應名稱。若建置日誌明確報名稱不一致，以日誌指示為準。
+
+## 本機驗證（不會部署）
 
 ```powershell
 pnpm install --frozen-lockfile
@@ -12,41 +25,24 @@ pnpm lint
 pnpm typecheck
 pnpm test
 pnpm build
+npx --no-install wrangler deploy --dry-run
 ```
 
-確認 `out/index.html` 與 `out/socrates.html` 已產生。`out/` 是建置成果，已列入 `.gitignore`，不用提交到 Git。專案的 `.npmrc` 不指定 Windows 磁碟路徑，因此 Cloudflare 的 Linux 建置環境也能安裝依賴；本機的全域 pnpm store 設定不會因此被修改。
-
-## 方法 A：連接 GitHub，自動部署（建議）
-
-先將專案放進 GitHub repository。Cloudflare 後台進入 **Workers & Pages → Create application → Pages → Connect to Git**，選擇 repository，設定：
-
-| 欄位 | 設定 |
-| --- | --- |
-| Framework preset | `Next.js (Static HTML Export)` |
-| Production branch | `main`（或你的正式分支） |
-| Build command | `pnpm build` |
-| Build output directory | `out` |
-| Root directory | 專案根目錄 |
-
-在 Pages 專案的環境變數設定 `PNPM_VERSION=11.6.0`，使 Cloudflare 建置環境與 `package.json` 的 pnpm 版本一致。如遇 Node 版本不符，可設定 `NODE_VERSION=22.16.0`。Cloudflare 會自動安裝依賴並執行建置；成功後會提供 `*.pages.dev` 網址。以後推送到正式分支會自動重新部署。
-
-## 方法 B：直接上傳（不需 GitHub）
-
-本機執行 `pnpm build` 後，在 **Workers & Pages → Create application → Get started → Drag and drop your files**，上傳整個 `out` 資料夾。後續每次更新都必須重新建置、重新上傳。
-
-建立 Pages 專案時請先選擇 Git 或 Direct Upload：同一個 Pages 專案之後不能在這兩種模式之間切換。
+`pnpm build` 應產生 `out/index.html`、`out/socrates.html` 和 `out/404.html`（Next.js 目前輸出為 `404.html`）。Wrangler 的 dry run 應讀取 `out/` 內的資產，不會上傳到 Cloudflare。
 
 ## 綁定自己的網域
 
-部署成功後，到 Pages 專案的 **Custom domains → Set up a domain**，輸入想使用的網域或子網域，例如 `mii.example.com`。你的網域若已由同一個 Cloudflare 帳號管理，Cloudflare 通常會協助建立對應 DNS 記錄。先在 Pages 新增自訂網域，不要只手動建立 CNAME。
+Worker 部署成功後，在該 Worker 的 **Settings / Domains & Routes** 新增 **Custom Domain**，填入你在 Cloudflare 管理的網域或子網域。先用 `*.workers.dev` 網址確認首頁和 `/socrates` 正常，再綁定正式網域。
 
 ## 上線後檢查
 
-- 開啟首頁與 `/socrates`，確認 3D 人物載入。
-- 儲存多個角色並重新整理，確認仍能在同一瀏覽器讀取。
-- 拍照製作分享圖，確認去背、背景顏色、下載 PNG 與複製圖片。
-- 在手機瀏覽器確認拖曳與版面。複製圖片依賴瀏覽器支援與 HTTPS；不支援時可使用下載 PNG。
+- 首頁與 `/socrates` 都能直接開啟和重新整理，3D 人物正常載入。
+- 儲存多個角色、重新整理、再讀取；資料會保留在同一瀏覽器與同一網域的 `localStorage`。
+- 拍照、去背、改分享圖背景色、下載 PNG 與複製圖片均正常。
+- 手機瀏覽器可操作；複製圖片需瀏覽器支援與 HTTPS，不支援時可下載 PNG。
 
-**注意：**角色目前存在各使用者瀏覽器的 `localStorage`，不是 Cloudflare 雲端儲存。換裝置或換網域不會自動同步；本機 `localhost` 的角色也不會自動出現在正式網域。將來若加入聊天機器人、帳號或跨裝置同步，再另外規劃 Workers/API 與資料庫。
+這是純靜態網站。角色資料不會自動跨裝置同步，也不會從 `localhost` 搬到新網域。日後要加聊天機器人或雲端儲存時再另外設計 API 與資料庫。
 
-參考：[Cloudflare Pages 靜態 Next.js 指南](https://developers.cloudflare.com/pages/framework-guides/nextjs/deploy-a-static-nextjs-site/)、[Direct Upload](https://developers.cloudflare.com/pages/get-started/direct-upload/)、[自訂網域](https://developers.cloudflare.com/pages/configuration/custom-domains/)。
+如果日後找到 Pages GitHub 入口，本專案仍保留 `output: "export"`，可在 Pages 使用 Build command `pnpm run build`、Build output directory `out`，不需 Workers 的 Deploy command。
+
+參考：[Workers Static Assets](https://developers.cloudflare.com/workers/static-assets/routing/static-site-generation/)、[Workers Builds 設定](https://developers.cloudflare.com/workers/ci-cd/builds/configuration/)、[Next.js 靜態站部署至 Pages](https://developers.cloudflare.com/pages/framework-guides/nextjs/deploy-a-static-nextjs-site/)。
