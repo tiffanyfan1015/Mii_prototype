@@ -1,0 +1,11 @@
+node_modules/
+.npm-cache/
+.pnpm-store/
+.pnpm-cache/
+.pnpm-state/
+.next/
+out/
+*.tsbuildinfo
+.env*
+!.env.example
+test-results/
