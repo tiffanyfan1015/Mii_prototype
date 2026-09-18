@@ -1,10 +1,21 @@
 "use client";
 
-import { Canvas } from "@react-three/fiber";
+import { useEffect } from "react";
+import { Canvas, useThree } from "@react-three/fiber";
+import { useAvatarStore } from "@/store/AvatarStoreProvider";
 import { ContactShadows, OrbitControls } from "@react-three/drei";
 import { CanvasFallback } from "./AvatarCanvasErrorBoundary";
 import Avatar from "./Avatar";
 import { Color, PCFShadowMap } from "three";
+
+function RefreshOnEdit() {
+  const config = useAvatarStore((state) => state.config);
+  const invalidate = useThree((state) => state.invalidate);
+  // Removing the last meshes can leave a demand-rendered canvas on the old frame.
+  // Request a frame after React has committed every appearance update, including removals.
+  useEffect(() => { invalidate(); }, [config, invalidate]);
+  return null;
+}
 
 export default function AvatarCanvas({ onCaptureReady }: { onCaptureReady: (capture: () => Promise<Blob>) => void }) {
   return (
@@ -42,6 +53,7 @@ export default function AvatarCanvas({ onCaptureReady }: { onCaptureReady: (capt
       <directionalLight position={[4, 3, 1]} intensity={1.1} color="#d7dff2" />
       <directionalLight position={[0, 5, -4]} intensity={2} color="#fff1d8" />
       <Avatar />
+      <RefreshOnEdit />
       <group name="capture-hide">
         <ContactShadows position={[0, 0.195, 0]} opacity={0.25} scale={5} blur={2.8} far={4.8} />
         <mesh position={[0, 0.09, 0]} receiveShadow>

@@ -3,6 +3,7 @@ import Hair from "./Hair";
 import Mouth from "./Mouth";
 import Nose from "./Nose";
 import Beard from "./Beard";
+import Accessories from "./Accessories";
 import SoftShape from "./SoftShape";
 import { useAvatarStore } from "@/store/AvatarStoreProvider";
 
@@ -19,7 +20,7 @@ export default function Head() {
           <sphereGeometry args={[1, 24, 16]} /><meshStandardMaterial color="#e89987" transparent opacity={0.42} roughness={0.85} depthWrite={false} />
         </mesh>
       </group>)}
-      <Eyes /><Nose /><Mouth /><Hair /><Beard />
+      <Eyes /><Nose /><Mouth /><Hair /><Beard /><Accessories />
     </group>
   </group>;
 }

@@ -1,17 +1,18 @@
 import { useMemo } from "react";
-import { Vector2 } from "three";
+import { SplineCurve, Vector2 } from "three";
 import { useAvatarStore } from "@/store/AvatarStoreProvider";
 import SoftShape from "./SoftShape";
+import GarmentDetails from "./GarmentDetails";
 
 export default function Torso() {
   const skin = useAvatarStore((state) => state.config.skinColor);
   const clothes = useAvatarStore((state) => state.config.clothes);
   const female = useAvatarStore((state) => state.config.gender === "female");
-  const outline = useMemo(() => [
+  const outline = useMemo(() => new SplineCurve([
     [0, 1.38], [0.4, 1.38], [female ? 0.62 : 0.55, 1.43],
     [0.58, 1.6], [female ? 0.46 : 0.57, 1.98],
     [0.55, 2.32], [0.51, 2.46], [0.37, 2.56], [0.21, 2.59], [0, 2.59],
-  ].map(([radius, height]) => new Vector2(radius, height)), [female]);
+  ].map(([radius, height]) => new Vector2(radius, height))).getPoints(72).map((p) => new Vector2(Math.max(0, p.x), p.y)), [female]);
   return <group>
     <SoftShape position={[0, 2.65, 0]} scale={[0.18, 0.23, 0.18]} color={skin} />
     <SoftShape position={[0, 1.43, 0]} scale={[0.52, 0.25, 0.32]} color={clothes.bottomColor} />
@@ -27,5 +28,6 @@ export default function Torso() {
       {[-1, 1].map((side) => <SoftShape key={side} position={[side * 0.13, 2.19, 0.364]} rotation={[0, 0, side * -0.16]} scale={[0.045, 0.38, 0.025]} color={clothes.topColor} />)}
       {[1.65, 1.83, 2.01].map((y) => <SoftShape key={y} position={[0, y, 0.374]} scale={[0.032, 0.032, 0.018]} color="#c7ae84" />)}
     </>}
+    <GarmentDetails style={clothes.top} color={clothes.topColor} outline={outline} />
   </group>;
 }

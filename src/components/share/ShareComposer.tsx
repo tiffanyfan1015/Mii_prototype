@@ -1,6 +1,9 @@
 "use client";
 
-import { useEffect, useRef, useState, type PointerEvent } from "react";
+import { useEffect, useRef, useState, type PointerEvent, type SetStateAction } from "react";
+import { useStore } from "zustand";
+import { createEditHistory } from "@/lib/editHistory";
+import HistoryControls from "@/components/editor/HistoryControls";
 
 const SIZE = 1080;
 type Layer = "image" | "text";
@@ -61,13 +64,22 @@ export default function ShareComposer({ shot, onClose }: { shot: Blob; onClose: 
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const dragRef = useRef<{ layer: Layer; start: Position; origin: Position } | null>(null);
   const [image, setImage] = useState<HTMLImageElement | null>(null);
-  const [imagePosition, setImagePosition] = useState<Position>({ x: 540, y: 410 });
-  const [imageScale, setImageScale] = useState(1);
-  const [message, setMessage] = useState("看看我的新造型！");
-  const [textPosition, setTextPosition] = useState<Position>({ x: 540, y: 915 });
-  const [fontSize, setFontSize] = useState(48);
-  const [color, setColor] = useState("#34483c");
-  const [backgroundColor, setBackgroundColor] = useState("#f4f0e7");
+  const [history] = useState(() => createEditHistory({
+    imagePosition: { x: 540, y: 410 }, imageScale: 1,
+    message: "看看我的新造型！", textPosition: { x: 540, y: 915 },
+    fontSize: 48, color: "#34483c", backgroundColor: "#f4f0e7",
+  }));
+  const composition = useStore(history, (state) => state.value);
+  const { imagePosition, imageScale, message, textPosition, fontSize, color, backgroundColor } = composition;
+  function setter<K extends keyof typeof composition>(key: K) {
+    return (action: SetStateAction<typeof composition[K]>) => {
+      const value = history.getState().value;
+      history.getState().change({ ...value, [key]: typeof action === "function" ? action(value[key]) : action });
+    };
+  }
+  const setImagePosition = setter("imagePosition"), setTextPosition = setter("textPosition");
+  const setImageScale = setter("imageScale"), setMessage = setter("message"), setFontSize = setter("fontSize");
+  const setColor = setter("color"), setBackgroundColor = setter("backgroundColor");
   const [selected, setSelected] = useState<Layer>("text");
   const [notice, setNotice] = useState("");
 
@@ -97,6 +109,7 @@ export default function ShareComposer({ shot, onClose }: { shot: Blob; onClose: 
 
   function pointerDown(event: PointerEvent<HTMLCanvasElement>) {
     if (!image) return;
+    history.getState().begin();
     const start = point(event);
     const bounds = pictureBounds(image, imagePosition, imageScale);
     const onImage = start.x >= bounds.x && start.x <= bounds.x + bounds.width && start.y >= bounds.y && start.y <= bounds.y + bounds.height;
@@ -142,11 +155,17 @@ export default function ShareComposer({ shot, onClose }: { shot: Blob; onClose: 
   const setPosition = selected === "image" ? setImagePosition : setTextPosition;
 
   return <div className="share-overlay" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
-    <section className="share-dialog" role="dialog" aria-modal="true" aria-labelledby="share-title">
+    <section className="share-dialog" role="dialog" aria-modal="true" aria-labelledby="share-title"
+      onPointerDownCapture={(e) => { if (e.target instanceof HTMLInputElement && ["range", "color"].includes(e.target.type)) history.getState().begin(); }}
+      onChangeCapture={(e) => { if (e.target instanceof HTMLInputElement && e.target.type === "color") history.getState().begin(); }}
+      onPointerUpCapture={() => history.getState().end()} onPointerCancelCapture={() => history.getState().end()}
+      onFocusCapture={(e) => { if (e.target instanceof HTMLTextAreaElement) history.getState().begin(); }}
+      onBlurCapture={() => history.getState().end()}>
       <div className="share-heading"><div><span className="eyebrow">SHARE STUDIO</span><h2 id="share-title">製作你的分享圖</h2><p>拖曳畫面中的照片或文字，擺出你喜歡的位置。</p></div><button className="share-close" type="button" onClick={onClose} aria-label="關閉分享圖編輯器">×</button></div>
       <div className="share-body">
         <div className="share-preview"><canvas ref={canvasRef} width={SIZE} height={SIZE} aria-label="分享圖片預覽；可拖曳照片或文字" onPointerDown={pointerDown} onPointerMove={pointerMove} onPointerUp={() => { dragRef.current = null; }} onPointerCancel={() => { dragRef.current = null; }} /></div>
         <div className="share-controls">
+          <HistoryControls history={history} scope="share" />
           <label className="share-field share-color">畫布背景顏色 <input type="color" value={backgroundColor} onChange={(event) => setBackgroundColor(event.target.value)} /></label>
           <div className="share-tabs" role="group" aria-label="選擇編輯項目"><button type="button" aria-pressed={selected === "image"} onClick={() => setSelected("image")}>照片</button><button type="button" aria-pressed={selected === "text"} onClick={() => setSelected("text")}>文字</button></div>
           {selected === "text" ? <><label className="share-field">想說的話<textarea value={message} onChange={(event) => setMessage(event.target.value)} rows={4} maxLength={240} placeholder="輸入分享訊息" /></label><label className="share-field">文字大小 <input type="range" min="28" max="80" value={fontSize} onChange={(event) => setFontSize(Number(event.target.value))} /></label><label className="share-field share-color">文字顏色 <input type="color" value={color} onChange={(event) => setColor(event.target.value)} /></label></> : <label className="share-field">照片大小 <input type="range" min="0.5" max="1.5" step="0.01" value={imageScale} onChange={(event) => setImageScale(Number(event.target.value))} /></label>}

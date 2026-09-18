@@ -1,6 +1,7 @@
 "use client";
 
 import { create } from "zustand";
+import { createEditHistory } from "../lib/editHistory";
 import { defaultsFor } from "../lib/avatarDefaults";
 import { normalizeAvatar, sameAvatar } from "../lib/avatarSchema";
 import { cleanName, emptyLibrary, importEntries, readLibrary, writeLibrary } from "../lib/avatarStorage";
@@ -8,6 +9,7 @@ import type { AvatarLibrary, StorageAccess } from "../lib/avatarStorage";
 import type { AvatarConfig, CharacterKind } from "../types/avatar";
 
 export type AvatarStore = {
+  history: ReturnType<typeof createEditHistory<AvatarConfig>>;
   kind: CharacterKind;
   config: AvatarConfig;
   library: AvatarLibrary;
@@ -32,6 +34,7 @@ export type AvatarStore = {
   updateMouth: (patch: Partial<AvatarConfig["mouth"]>) => void;
   updateHair: (patch: Partial<AvatarConfig["hair"]>) => void;
   updateBeard: (patch: Partial<AvatarConfig["beard"]>) => void;
+  updateAccessories: (patch: Partial<AvatarConfig["accessories"]>) => void;
   updateBody: (patch: Partial<AvatarConfig["body"]>) => void;
   updateClothes: (patch: Partial<AvatarConfig["clothes"]>) => void;
   setSkinColor: (skinColor: string) => void;
@@ -40,7 +43,8 @@ export type AvatarStore = {
 export function createAvatarStore(access: StorageAccess = () => window.localStorage, kind: CharacterKind = "mii") {
   const defaultAvatarConfig = defaultsFor(kind);
   let raw: string | null = null;
-  return create<AvatarStore>((set, get) => {
+  const history = createEditHistory(structuredClone(defaultAvatarConfig));
+  const store = create<AvatarStore>((set, get) => {
     const persist = (library: AvatarLibrary) => {
       if (!get().ready) { set({ error: "存檔尚未讀取完成，請稍候。" }); return false; }
       try {
@@ -54,6 +58,7 @@ export function createAvatarStore(access: StorageAccess = () => window.localStor
       }
     };
     return {
+  history,
   kind,
   config: structuredClone(defaultAvatarConfig),
   library: emptyLibrary(),
@@ -91,6 +96,7 @@ export function createAvatarStore(access: StorageAccess = () => window.localStor
     if (!entry) { set({ error: "找不到這個角色存檔。" }); return false; }
     if (!persist({ ...state.library, activeId: id })) return false;
     set({ selectedId: id, config: structuredClone(entry.config), isTalking: false, waveTrigger: 0, notice: "已載入「" + entry.name + "」。" });
+    history.getState().reset(get().config);
     return true;
   },
   deleteAvatar: (id) => {
@@ -102,7 +108,7 @@ export function createAvatarStore(access: StorageAccess = () => window.localStor
     return true;
   },
   resetAvatar: () => set({ config: structuredClone(defaultAvatarConfig), isTalking: false, waveTrigger: 0, notice: "已重設；按儲存後才會覆寫存檔。" }),
-  newAvatar: () => set({ config: structuredClone(defaultAvatarConfig), selectedId: null, isTalking: false, waveTrigger: 0, notice: null }),
+  newAvatar: () => { set({ config: structuredClone(defaultAvatarConfig), selectedId: null, isTalking: false, waveTrigger: 0, notice: null }); history.getState().reset(get().config); },
   importBackup: (text) => {
     try {
       const imported = importEntries(text, kind).map((entry) => ({ ...entry, id: crypto.randomUUID() }));
@@ -131,11 +137,26 @@ export function createAvatarStore(access: StorageAccess = () => window.localStor
   updateMouth: (patch) => set((state) => ({ config: { ...state.config, mouth: { ...state.config.mouth, ...patch } } })),
   updateHair: (patch) => set((state) => ({ config: { ...state.config, hair: { ...state.config.hair, ...patch } } })),
   updateBeard: (patch) => set((state) => ({ config: { ...state.config, beard: { ...state.config.beard, ...patch } } })),
+  updateAccessories: (patch) => set((state) => ({ config: { ...state.config, accessories: { ...state.config.accessories, ...patch } } })),
   updateBody: (patch) => set((state) => ({ config: { ...state.config, body: { ...state.config.body, ...patch } } })),
   updateClothes: (patch) => set((state) => ({ config: { ...state.config, clothes: { ...state.config.clothes, ...patch } } })),
   setSkinColor: (skinColor) => set((state) => ({ config: { ...state.config, skinColor } })),
     };
   });
+  let restoring = false;
+  store.subscribe((state, previous) => {
+    if (restoring) return;
+    if (state.ready !== previous.ready) {
+      history.getState().reset(state.config);
+    } else if (state.config !== previous.config) history.getState().change(state.config);
+  });
+  history.subscribe((state) => {
+    if (store.getState().config === state.value) return;
+    restoring = true;
+    store.setState({ config: state.value, notice: null });
+    restoring = false;
+  });
+  return store;
 }
 
 export const useAvatarStore = createAvatarStore();

@@ -5,6 +5,7 @@ export const defaultAvatarConfig: AvatarConfig = {
   characterKind: "mii",
   beard: { style: "none", color: "#3a2926" },
   gender: "male",
+  accessories: { glasses: "none", glassesColor: "#735a36", earrings: "none", earringColor: "#d5aa60" },
   skinColor: "#edbb98",
   body: { scale: 1 },
   face: { width: 1, height: 1 },

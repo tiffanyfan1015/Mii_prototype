@@ -1,3 +1,5 @@
+import StylePreview from "./StylePreview";
+
 type PresetOption<T extends string> = {
   value: T;
   label: string;
@@ -23,7 +25,8 @@ export default function PresetField<T extends string>({ label, value, options, o
             aria-pressed={option.value === value}
             onClick={() => onChange(option.value)}
           >
-            {option.label}
+            <StylePreview value={option.value} />
+            <span>{option.label}</span>
           </button>
         ))}
       </div>
